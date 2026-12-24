@@ -1,9 +1,9 @@
 {
   "name": "life-os",
   "private": true,
-  "version": "1.0.0-stage16",
+  "version": "1.0.0-stage17",
   "type": "module",
-  "description": "Local-first personal Life OS PWA (Zero-Cost, v1.1.4 Stage 16 All-28 Contours CRUD)",
+  "description": "Local-first personal Life OS PWA (Zero-Cost, v1.1.4 Stage 17 Dexie v4 + Vault Snapshot + All-28 Contours)",
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24.0.0",
     "npm": ">=10.8.0"

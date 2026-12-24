@@ -1,80 +1,72 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { ContourDefinition } from "../contour-registry";
-
-export type EntryStatus = "active" | "paused" | "done";
-
-export interface ContourEntry {
-  id: string;
-  contourSlug: string;
-  title: string;
-  notes: string;
-  status: EntryStatus;
-  updatedAt: string;
-}
+import {
+  listContourEntities,
+  replaceContourEntities,
+  type EntryStatus,
+  type SliceEntityRecord,
+} from "../storage/dexie-bridge";
+import { getContourPreset } from "./contour-presets";
 
 interface HistoryState {
-  past: ContourEntry[][];
-  present: ContourEntry[];
-  future: ContourEntry[][];
-}
-
-function storageKey(slug: string): string {
-  return `lifeos.stage16.entries.${slug}`;
-}
-
-function loadEntries(slug: string): ContourEntry[] {
-  try {
-    const raw = localStorage.getItem(storageKey(slug));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as ContourEntry[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveEntries(slug: string, entries: ContourEntry[]): void {
-  try {
-    localStorage.setItem(storageKey(slug), JSON.stringify(entries));
-  } catch {
-    // ignore quota errors in restricted mode
-  }
+  past: SliceEntityRecord[][];
+  present: SliceEntityRecord[];
+  future: SliceEntityRecord[][];
 }
 
 export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
-  const [history, setHistory] = useState<HistoryState>(() => ({
-    past: [],
-    present: loadEntries(contour.slug),
-    future: [],
-  }));
+  const preset = getContourPreset(contour.slug);
+  const [history, setHistory] = useState<HistoryState>({ past: [], present: [], future: [] });
+  const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const [status, setStatus] = useState<EntryStatus>("active");
   const [filterStatus, setFilterStatus] = useState<"all" | EntryStatus>("all");
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string>("");
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setHistory({ past: [], present: loadEntries(contour.slug), future: [] });
+    let active = true;
+    setLoading(true);
     setEditingId(null);
     setTitle("");
     setNotes("");
     setStatus("active");
     setFilterStatus("all");
     setQuery("");
+    setNotice("");
+    listContourEntities(contour.slug)
+      .then((rows) => {
+        if (!active) return;
+        setHistory({ past: [], present: rows, future: [] });
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [contour.slug]);
 
-  const commit = (nextEntries: ContourEntry[]) => {
-    saveEntries(contour.slug, nextEntries);
+  const applyMutation = async (
+    nextRows: SliceEntityRecord[],
+    action: "create" | "update" | "delete" | "restore",
+    targetId: string,
+  ) => {
+    const prevRows = history.present;
+    await replaceContourEntities(contour.slug, prevRows, nextRows, action, targetId);
     setHistory((prev) => ({
       past: [...prev.past.slice(-29), prev.present],
-      present: nextEntries,
+      present: nextRows,
       future: [],
     }));
+    setNotice("Сохранено в Dexie v4 + Outbox");
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = title.trim();
     if (!cleanTitle) return;
@@ -82,70 +74,94 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
     if (editingId) {
       const next = history.present.map((item) =>
         item.id === editingId
-          ? { ...item, title: cleanTitle, notes: notes.trim(), status, updatedAt: now }
+          ? { ...item, title: cleanTitle, notes: notes.trim(), status, updated_at: now }
           : item,
       );
-      commit(next);
+      await applyMutation(next, "update", editingId);
       setEditingId(null);
     } else {
-      const entry: ContourEntry = {
-        id: `${contour.slug}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        contourSlug: contour.slug,
+      const id = `${contour.slug}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const entry: SliceEntityRecord = {
+        id,
+        slice_id: contour.slug,
+        contour_slug: contour.slug,
         title: cleanTitle,
         notes: notes.trim(),
         status,
-        updatedAt: now,
+        updated_at: now,
       };
-      commit([entry, ...history.present]);
+      await applyMutation([entry, ...history.present], "create", id);
     }
     setTitle("");
     setNotes("");
     setStatus("active");
   };
 
-  const handleEdit = (entry: ContourEntry) => {
-    setEditingId(entry.id);
-    setTitle(entry.title);
-    setNotes(entry.notes);
-    setStatus(entry.status);
+  const handleQuickTemplate = async (tpl: { title: string; notes: string }) => {
+    const now = new Date().toISOString();
+    const id = `${contour.slug}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const entry: SliceEntityRecord = {
+      id,
+      slice_id: contour.slug,
+      contour_slug: contour.slug,
+      title: tpl.title,
+      notes: tpl.notes,
+      status: "active",
+      updated_at: now,
+    };
+    await applyMutation([entry, ...history.present], "create", id);
   };
 
-  const handleToggleDone = (entry: ContourEntry) => {
+  const handleToggleDone = async (entry: SliceEntityRecord) => {
     const nextStatus: EntryStatus = entry.status === "done" ? "active" : "done";
-    commit(
-      history.present.map((item) =>
-        item.id === entry.id
-          ? { ...item, status: nextStatus, updatedAt: new Date().toISOString() }
-          : item,
-      ),
+    const next = history.present.map((item) =>
+      item.id === entry.id
+        ? { ...item, status: nextStatus, updated_at: new Date().toISOString() }
+        : item,
     );
+    await applyMutation(next, "update", entry.id);
   };
 
-  const handleDelete = (id: string) => {
-    commit(history.present.filter((item) => item.id !== id));
+  const handleDelete = async (id: string) => {
+    const next = history.present.filter((item) => item.id !== id);
+    await applyMutation(next, "delete", id);
     if (editingId === id) setEditingId(null);
   };
 
-  const handleUndo = () => {
-    setHistory((prev) => {
-      if (prev.past.length === 0) return prev;
-      const previous = prev.past[prev.past.length - 1];
-      saveEntries(contour.slug, previous);
-      return {
-        past: prev.past.slice(0, -1),
-        present: previous,
-        future: [prev.present, ...prev.future],
-      };
-    });
+  const handleUndo = async () => {
+    if (history.past.length === 0) return;
+    const previous = history.past[history.past.length - 1];
+    await replaceContourEntities(
+      contour.slug,
+      history.present,
+      previous,
+      "restore",
+      previous[0]?.id ?? contour.slug,
+    );
+    setHistory((prev) => ({
+      past: prev.past.slice(0, -1),
+      present: previous,
+      future: [prev.present, ...prev.future],
+    }));
+    setNotice("Откат выполнен (Undo)");
   };
 
-  const handleRedo = () => {
-    setHistory((prev) => {
-      if (prev.future.length === 0) return prev;
-      const next = prev.future[0];
-      saveEntries(contour.slug, next);
-      return { past: [...prev.past, prev.present], present: next, future: prev.future.slice(1) };
-    });
+  const handleRedo = async () => {
+    if (history.future.length === 0) return;
+    const next = history.future[0];
+    await replaceContourEntities(
+      contour.slug,
+      history.present,
+      next,
+      "restore",
+      next[0]?.id ?? contour.slug,
+    );
+    setHistory((prev) => ({
+      past: [...prev.past, prev.present],
+      present: next,
+      future: prev.future.slice(1),
+    }));
+    setNotice("Повтор выполнен (Redo)");
   };
 
   const handleExportJson = () => {
@@ -156,6 +172,42 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
     a.download = `life-os-${contour.slug}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const raw = JSON.parse(await file.text()) as unknown;
+      if (!Array.isArray(raw)) return;
+      const now = new Date().toISOString();
+      const normalized: SliceEntityRecord[] = raw.map((item, idx) => {
+        const obj = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+        const statusVal: EntryStatus =
+          obj.status === "done" || obj.status === "paused" ? obj.status : "active";
+        return {
+          id:
+            typeof obj.id === "string" && obj.id
+              ? obj.id
+              : `${contour.slug}-imp-${Date.now()}-${idx}`,
+          slice_id: contour.slug,
+          contour_slug: contour.slug,
+          title:
+            typeof obj.title === "string" && obj.title.trim()
+              ? obj.title.trim()
+              : `Запись ${idx + 1}`,
+          notes: typeof obj.notes === "string" ? obj.notes : "",
+          status: statusVal,
+          updated_at: typeof obj.updated_at === "string" ? obj.updated_at : now,
+        };
+      });
+      await applyMutation(normalized, "restore", normalized[0]?.id ?? contour.slug);
+      setNotice(`Импортировано записей: ${normalized.length}`);
+    } catch {
+      setNotice("Ошибка импорта JSON");
+    } finally {
+      e.target.value = "";
+    }
   };
 
   const visible = useMemo(() => {
@@ -177,6 +229,11 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
           <h2 style={{ margin: "2px 0 0" }}>
             {contour.icon} {contour.name}
           </h2>
+          {preset.dailyTargetHint && (
+            <div className="muted" style={{ marginTop: 4 }}>
+              {preset.dailyTargetHint}
+            </div>
+          )}
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button
@@ -198,6 +255,16 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
           <button className="button" type="button" onClick={handleExportJson}>
             Экспорт JSON
           </button>
+          <button className="button" type="button" onClick={() => importInputRef.current?.click()}>
+            Импорт JSON
+          </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept="application/json"
+            style={{ display: "none" }}
+            onChange={handleImportFile}
+          />
           <Link
             className="button"
             to="/"
@@ -206,6 +273,19 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
             На главную
           </Link>
         </div>
+      </div>
+
+      <div className="workspace-toolbar" aria-label="Быстрые шаблоны">
+        {preset.quickTemplates.map((tpl) => (
+          <button
+            className="button"
+            key={tpl.title}
+            type="button"
+            onClick={() => handleQuickTemplate(tpl)}
+          >
+            + {tpl.title}
+          </button>
+        ))}
       </div>
 
       <form onSubmit={handleSubmit} style={{ display: "grid", gap: 10, marginBottom: 16 }}>
@@ -272,11 +352,18 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
           <option value="paused">Пауза</option>
           <option value="done">Готово</option>
         </select>
+        {notice && (
+          <span className="muted" style={{ alignSelf: "center" }}>
+            {notice}
+          </span>
+        )}
       </div>
 
       <div className="entry-list">
-        {visible.length === 0 ? (
-          <div className="muted">Записей пока нет. Добавьте первую запись выше.</div>
+        {loading ? (
+          <div className="muted">Загрузка из Dexie v4…</div>
+        ) : visible.length === 0 ? (
+          <div className="muted">Записей пока нет. Выберите шаблон выше или добавьте запись.</div>
         ) : (
           visible.map((entry) => (
             <div className="entry-row" key={entry.id}>
