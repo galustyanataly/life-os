@@ -112,6 +112,13 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
     await applyMutation([entry, ...history.present], "create", id);
   };
 
+  const handleEdit = (entry: SliceEntityRecord) => {
+    setEditingId(entry.id);
+    setTitle(entry.title);
+    setNotes(entry.notes);
+    setStatus(entry.status);
+  };
+
   const handleToggleDone = async (entry: SliceEntityRecord) => {
     const nextStatus: EntryStatus = entry.status === "done" ? "active" : "done";
     const next = history.present.map((item) =>
