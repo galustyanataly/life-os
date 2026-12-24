@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { ContourDefinition } from "../contour-registry";
 import {
@@ -8,6 +8,8 @@ import {
   type SliceEntityRecord,
 } from "../storage/dexie-bridge";
 import { getContourPreset } from "./contour-presets";
+import { DomainForms, type DomainDraft } from "./DomainForms";
+import { VaultOutboxPanel } from "./VaultOutboxPanel";
 
 interface HistoryState {
   past: SliceEntityRecord[][];
@@ -26,18 +28,16 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>("");
+  const [reloadTick, setReloadTick] = useState(0);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  const reload = useCallback(() => {
+    setReloadTick((t) => t + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    setEditingId(null);
-    setTitle("");
-    setNotes("");
-    setStatus("active");
-    setFilterStatus("all");
-    setQuery("");
-    setNotice("");
     listContourEntities(contour.slug)
       .then((rows) => {
         if (!active) return;
@@ -49,7 +49,7 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
     return () => {
       active = false;
     };
-  }, [contour.slug]);
+  }, [contour.slug, reloadTick]);
 
   const applyMutation = async (
     nextRows: SliceEntityRecord[],
@@ -66,6 +66,26 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
     setNotice("Сохранено в Dexie v4 + Outbox");
   };
 
+  const createEntry = async (
+    cleanTitle: string,
+    cleanNotes: string,
+    meta?: Record<string, string | number | boolean>,
+  ) => {
+    const now = new Date().toISOString();
+    const id = `${contour.slug}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const entry: SliceEntityRecord = {
+      id,
+      slice_id: contour.slug,
+      contour_slug: contour.slug,
+      title: cleanTitle,
+      notes: cleanNotes,
+      status,
+      ...(meta ? { meta } : {}),
+      updated_at: now,
+    };
+    await applyMutation([entry, ...history.present], "create", id);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanTitle = title.trim();
@@ -80,36 +100,15 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
       await applyMutation(next, "update", editingId);
       setEditingId(null);
     } else {
-      const id = `${contour.slug}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      const entry: SliceEntityRecord = {
-        id,
-        slice_id: contour.slug,
-        contour_slug: contour.slug,
-        title: cleanTitle,
-        notes: notes.trim(),
-        status,
-        updated_at: now,
-      };
-      await applyMutation([entry, ...history.present], "create", id);
+      await createEntry(cleanTitle, notes.trim());
     }
     setTitle("");
     setNotes("");
     setStatus("active");
   };
 
-  const handleQuickTemplate = async (tpl: { title: string; notes: string }) => {
-    const now = new Date().toISOString();
-    const id = `${contour.slug}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const entry: SliceEntityRecord = {
-      id,
-      slice_id: contour.slug,
-      contour_slug: contour.slug,
-      title: tpl.title,
-      notes: tpl.notes,
-      status: "active",
-      updated_at: now,
-    };
-    await applyMutation([entry, ...history.present], "create", id);
+  const handleDomainDraft = async (draft: DomainDraft) => {
+    await createEntry(draft.title, draft.notes, draft.meta);
   };
 
   const handleEdit = (entry: SliceEntityRecord) => {
@@ -226,186 +225,216 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
     });
   }, [history.present, filterStatus, query]);
 
+  const kcalSum = useMemo(() => {
+    if (contour.slug !== "nutrition") return null;
+    return history.present.reduce((acc, item) => {
+      const raw = item.meta?.kcal;
+      return acc + (typeof raw === "number" ? raw : 0);
+    }, 0);
+  }, [contour.slug, history.present]);
+
   return (
-    <section className="surface-card" aria-label={contour.name}>
-      <div className="workspace-header">
-        <div>
-          <div className="muted">
-            Контур {contour.id} · {contour.group}
-          </div>
-          <h2 style={{ margin: "2px 0 0" }}>
-            {contour.icon} {contour.name}
-          </h2>
-          {preset.dailyTargetHint && (
-            <div className="muted" style={{ marginTop: 4 }}>
-              {preset.dailyTargetHint}
+    <div>
+      <VaultOutboxPanel onRestored={reload} />
+      <section className="surface-card" aria-label={contour.name}>
+        <div className="workspace-header">
+          <div>
+            <div className="muted">
+              Контур {contour.id} · {contour.group}
             </div>
-          )}
+            <h2 style={{ margin: "2px 0 0" }}>
+              {contour.icon} {contour.name}
+            </h2>
+            {preset.dailyTargetHint && (
+              <div className="muted" style={{ marginTop: 4 }}>
+                {preset.dailyTargetHint}
+              </div>
+            )}
+            {kcalSum !== null && (
+              <div className="muted" style={{ marginTop: 4 }}>
+                Итого по записям: {kcalSum} ккал (цель 1 200–1 300 ккал)
+              </div>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              className="button"
+              type="button"
+              onClick={handleUndo}
+              disabled={history.past.length === 0}
+            >
+              Undo
+            </button>
+            <button
+              className="button"
+              type="button"
+              onClick={handleRedo}
+              disabled={history.future.length === 0}
+            >
+              Redo
+            </button>
+            <button className="button" type="button" onClick={handleExportJson}>
+              Экспорт JSON
+            </button>
+            <button
+              className="button"
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+            >
+              Импорт JSON
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json"
+              style={{ display: "none" }}
+              onChange={handleImportFile}
+            />
+            <Link
+              className="button"
+              to="/"
+              style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}
+            >
+              На главную
+            </Link>
+          </div>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button
-            className="button"
-            type="button"
-            onClick={handleUndo}
-            disabled={history.past.length === 0}
-          >
-            Undo
-          </button>
-          <button
-            className="button"
-            type="button"
-            onClick={handleRedo}
-            disabled={history.future.length === 0}
-          >
-            Redo
-          </button>
-          <button className="button" type="button" onClick={handleExportJson}>
-            Экспорт JSON
-          </button>
-          <button className="button" type="button" onClick={() => importInputRef.current?.click()}>
-            Импорт JSON
-          </button>
-          <input
-            ref={importInputRef}
-            type="file"
-            accept="application/json"
-            style={{ display: "none" }}
-            onChange={handleImportFile}
+
+        <DomainForms slug={contour.slug} onCreateDraft={handleDomainDraft} />
+
+        <div className="workspace-toolbar" aria-label="Быстрые шаблоны">
+          {preset.quickTemplates.map((tpl) => (
+            <button
+              className="button"
+              key={tpl.title}
+              type="button"
+              onClick={() => void createEntry(tpl.title, tpl.notes, tpl.meta)}
+            >
+              + {tpl.title}
+            </button>
+          ))}
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ display: "grid", gap: 10, marginBottom: 16 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input
+              className="input"
+              style={{ flex: "1 1 260px" }}
+              placeholder="Название записи"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            <select
+              className="select"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as EntryStatus)}
+              aria-label="Статус"
+            >
+              <option value="active">В работе</option>
+              <option value="paused">Пауза</option>
+              <option value="done">Готово</option>
+            </select>
+            <button className="button button-primary" type="submit">
+              {editingId ? "Сохранить" : "Добавить"}
+            </button>
+            {editingId && (
+              <button
+                className="button"
+                type="button"
+                onClick={() => {
+                  setEditingId(null);
+                  setTitle("");
+                  setNotes("");
+                  setStatus("active");
+                }}
+              >
+                Отмена
+              </button>
+            )}
+          </div>
+          <textarea
+            className="textarea"
+            placeholder="Заметки, параметры, ссылки"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
           />
-          <Link
-            className="button"
-            to="/"
-            style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}
-          >
-            На главную
-          </Link>
-        </div>
-      </div>
+        </form>
 
-      <div className="workspace-toolbar" aria-label="Быстрые шаблоны">
-        {preset.quickTemplates.map((tpl) => (
-          <button
-            className="button"
-            key={tpl.title}
-            type="button"
-            onClick={() => handleQuickTemplate(tpl)}
-          >
-            + {tpl.title}
-          </button>
-        ))}
-      </div>
-
-      <form onSubmit={handleSubmit} style={{ display: "grid", gap: 10, marginBottom: 16 }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div className="workspace-toolbar">
           <input
             className="input"
-            style={{ flex: "1 1 260px" }}
-            placeholder="Название записи"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            style={{ flex: "1 1 220px" }}
+            placeholder="Поиск по записям"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
           />
           <select
             className="select"
-            value={status}
-            onChange={(e) => setStatus(e.target.value as EntryStatus)}
-            aria-label="Статус"
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value as "all" | EntryStatus)}
+            aria-label="Фильтр статуса"
           >
+            <option value="all">Все ({history.present.length})</option>
             <option value="active">В работе</option>
             <option value="paused">Пауза</option>
             <option value="done">Готово</option>
           </select>
-          <button className="button button-primary" type="submit">
-            {editingId ? "Сохранить" : "Добавить"}
-          </button>
-          {editingId && (
-            <button
-              className="button"
-              type="button"
-              onClick={() => {
-                setEditingId(null);
-                setTitle("");
-                setNotes("");
-                setStatus("active");
-              }}
-            >
-              Отмена
-            </button>
+          {notice && (
+            <span className="muted" style={{ alignSelf: "center" }}>
+              {notice}
+            </span>
           )}
         </div>
-        <textarea
-          className="textarea"
-          placeholder="Заметки, параметры, ссылки"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </form>
 
-      <div className="workspace-toolbar">
-        <input
-          className="input"
-          style={{ flex: "1 1 220px" }}
-          placeholder="Поиск по записям"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <select
-          className="select"
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value as "all" | EntryStatus)}
-          aria-label="Фильтр статуса"
-        >
-          <option value="all">Все ({history.present.length})</option>
-          <option value="active">В работе</option>
-          <option value="paused">Пауза</option>
-          <option value="done">Готово</option>
-        </select>
-        {notice && (
-          <span className="muted" style={{ alignSelf: "center" }}>
-            {notice}
-          </span>
-        )}
-      </div>
-
-      <div className="entry-list">
-        {loading ? (
-          <div className="muted">Загрузка из Dexie v4…</div>
-        ) : visible.length === 0 ? (
-          <div className="muted">Записей пока нет. Выберите шаблон выше или добавьте запись.</div>
-        ) : (
-          visible.map((entry) => (
-            <div className="entry-row" key={entry.id}>
-              <div style={{ flex: "1 1 260px" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <strong>{entry.title}</strong>
-                  <span className={`badge ${entry.status === "done" ? "badge-done" : ""}`}>
-                    {entry.status === "done"
-                      ? "Готово"
-                      : entry.status === "paused"
-                        ? "Пауза"
-                        : "В работе"}
-                  </span>
-                </div>
-                {entry.notes && (
-                  <div className="muted" style={{ marginTop: 4 }}>
-                    {entry.notes}
+        <div className="entry-list">
+          {loading ? (
+            <div className="muted">Загрузка из Dexie v4…</div>
+          ) : visible.length === 0 ? (
+            <div className="muted">Записей пока нет. Выберите шаблон выше или добавьте запись.</div>
+          ) : (
+            visible.map((entry) => (
+              <div className="entry-row" key={entry.id}>
+                <div style={{ flex: "1 1 260px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <strong>{entry.title}</strong>
+                    <span className={`badge ${entry.status === "done" ? "badge-done" : ""}`}>
+                      {entry.status === "done"
+                        ? "Готово"
+                        : entry.status === "paused"
+                          ? "Пауза"
+                          : "В работе"}
+                    </span>
                   </div>
-                )}
+                  {entry.notes && (
+                    <div className="muted" style={{ marginTop: 4 }}>
+                      {entry.notes}
+                    </div>
+                  )}
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button
+                    className="button"
+                    type="button"
+                    onClick={() => void handleToggleDone(entry)}
+                  >
+                    {entry.status === "done" ? "Вернуть" : "Готово"}
+                  </button>
+                  <button className="button" type="button" onClick={() => handleEdit(entry)}>
+                    Изменить
+                  </button>
+                  <button
+                    className="button"
+                    type="button"
+                    onClick={() => void handleDelete(entry.id)}
+                  >
+                    Удалить
+                  </button>
+                </div>
               </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <button className="button" type="button" onClick={() => handleToggleDone(entry)}>
-                  {entry.status === "done" ? "Вернуть" : "Готово"}
-                </button>
-                <button className="button" type="button" onClick={() => handleEdit(entry)}>
-                  Изменить
-                </button>
-                <button className="button" type="button" onClick={() => handleDelete(entry.id)}>
-                  Удалить
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </section>
+            ))
+          )}
+        </div>
+      </section>
+    </div>
   );
 }
