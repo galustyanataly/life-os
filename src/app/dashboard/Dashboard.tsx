@@ -1,16 +1,16 @@
 import { Link } from "react-router-dom";
 import { contourRegistry } from "../contour-registry";
+
 export function Dashboard() {
   return (
-    <div className="contour-grid">
+    <nav aria-label="Контуры" className="contour-list">
       {contourRegistry.map((c) => (
-        <Link className="contour-card" key={c.id} to={`/${c.slug}`}>
-          <strong>
-            {c.icon} {c.id}. {c.name}
-          </strong>
-          <span className="muted">{c.summary}</span>
+        <Link className="contour-item" key={c.id} to={`/${c.slug}`}>
+          <span aria-hidden="true">{c.icon}</span>
+          <span className="contour-num">{c.id}</span>
+          <span>{c.name}</span>
         </Link>
       ))}
-    </div>
+    </nav>
   );
 }

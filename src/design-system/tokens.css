@@ -1,13 +1,13 @@
 :root {
-  --color-canvas: #f6f2eb;
-  --color-surface: #fbf8f3;
-  --color-surface-muted: #efe9de;
-  --color-border: #dfd6c8;
-  --color-text: #2e2620;
-  --color-text-muted: #65584c;
-  --color-primary: #5c4b3c;
-  --color-primary-foreground: #fbf8f3;
-  --color-olive: #6f745c;
+  --color-canvas: #f4efe6;
+  --color-surface: #faf6ef;
+  --color-surface-muted: #ebe3d5;
+  --color-border: #d8cebe;
+  --color-text: #2c241e;
+  --color-text-muted: #695b4e;
+  --color-primary: #5c4938;
+  --color-primary-foreground: #faf6ef;
+  --color-olive: #6d725b;
   --radius-sm: 8px;
   --radius-md: 12px;
   --touch-target: 44px;
