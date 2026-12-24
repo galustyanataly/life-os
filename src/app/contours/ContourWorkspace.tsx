@@ -9,6 +9,7 @@ import {
 } from "../storage/dexie-bridge";
 import { getContourPreset } from "./contour-presets";
 import { DomainForms, type DomainDraft } from "./DomainForms";
+import { NutritionSummary } from "./NutritionSummary";
 import { VaultOutboxPanel } from "./VaultOutboxPanel";
 
 interface HistoryState {
@@ -225,14 +226,6 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
     });
   }, [history.present, filterStatus, query]);
 
-  const kcalSum = useMemo(() => {
-    if (contour.slug !== "nutrition") return null;
-    return history.present.reduce((acc, item) => {
-      const raw = item.meta?.kcal;
-      return acc + (typeof raw === "number" ? raw : 0);
-    }, 0);
-  }, [contour.slug, history.present]);
-
   return (
     <div>
       <VaultOutboxPanel onRestored={reload} />
@@ -248,11 +241,6 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
             {preset.dailyTargetHint && (
               <div className="muted" style={{ marginTop: 4 }}>
                 {preset.dailyTargetHint}
-              </div>
-            )}
-            {kcalSum !== null && (
-              <div className="muted" style={{ marginTop: 4 }}>
-                Итого по записям: {kcalSum} ккал (цель 1 200–1 300 ккал)
               </div>
             )}
           </div>
@@ -300,6 +288,7 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
           </div>
         </div>
 
+        {contour.slug === "nutrition" && <NutritionSummary entries={history.present} />}
         <DomainForms slug={contour.slug} onCreateDraft={handleDomainDraft} />
 
         <div className="workspace-toolbar" aria-label="Быстрые шаблоны">

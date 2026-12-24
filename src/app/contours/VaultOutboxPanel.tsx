@@ -9,6 +9,11 @@ import {
   retryFailedOutbox,
   type OutboxSummary,
 } from "../storage/outbox-manager";
+import {
+  classifyDriveError,
+  getDriveGateStatus,
+  type DriveGateDiagnostics,
+} from "../storage/drive-gate";
 
 const EMPTY_SUMMARY: OutboxSummary = { pending: 0, failed: 0, synced: 0, dedupedEntities: 0 };
 
@@ -17,6 +22,12 @@ export function VaultOutboxPanel({ onRestored }: { onRestored?: () => void }) {
   const [summary, setSummary] = useState<OutboxSummary>(EMPTY_SUMMARY);
   const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [gate, setGate] = useState<DriveGateDiagnostics>(() =>
+    getDriveGateStatus(
+      { scope: "https://www.googleapis.com/auth/drive.file", pickerEnabled: false },
+      typeof navigator === "undefined" ? true : navigator.onLine,
+    ),
+  );
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const refreshOutbox = async () => {
@@ -26,6 +37,12 @@ export function VaultOutboxPanel({ onRestored }: { onRestored?: () => void }) {
     } catch {
       setSummary(EMPTY_SUMMARY);
     }
+    setGate(
+      getDriveGateStatus(
+        { scope: "https://www.googleapis.com/auth/drive.file", pickerEnabled: false },
+        typeof navigator === "undefined" ? true : navigator.onLine,
+      ),
+    );
   };
 
   useEffect(() => {
@@ -98,6 +115,12 @@ export function VaultOutboxPanel({ onRestored }: { onRestored?: () => void }) {
     }
   };
 
+  const handleProbeGate = (code: 403 | 429 | "timeout") => {
+    const diag = classifyDriveError(code);
+    setGate(diag);
+    setStatusMsg(diag.message);
+  };
+
   return (
     <section className="surface-card vault-panel" aria-label="Снапшоты и очередь Outbox">
       <div
@@ -114,6 +137,9 @@ export function VaultOutboxPanel({ onRestored }: { onRestored?: () => void }) {
           <div className="muted">
             Очередь: {summary.pending} pending · {summary.failed} failed · {summary.synced} synced ·
             сущностей: {summary.dedupedEntities}
+          </div>
+          <div className="muted" style={{ marginTop: 2 }}>
+            Drive gate [{gate.state}]: {gate.message}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -135,6 +161,30 @@ export function VaultOutboxPanel({ onRestored }: { onRestored?: () => void }) {
             disabled={busy || (summary.pending === 0 && summary.failed === 0)}
           >
             Сжать и synced
+          </button>
+          <button
+            className="button"
+            type="button"
+            onClick={() => handleProbeGate(403)}
+            disabled={busy}
+          >
+            Тест 403
+          </button>
+          <button
+            className="button"
+            type="button"
+            onClick={() => handleProbeGate(429)}
+            disabled={busy}
+          >
+            Тест 429
+          </button>
+          <button
+            className="button"
+            type="button"
+            onClick={() => handleProbeGate("timeout")}
+            disabled={busy}
+          >
+            Тест timeout
           </button>
         </div>
       </div>
