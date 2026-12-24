@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { contourRegistry } from "../contour-registry";
 import type { SliceEntityRecord } from "../storage/dexie-bridge";
 import { getContourCounts, searchAllEntities } from "../storage/global-search";
+import { QuickCaptureBar } from "./QuickCaptureBar";
+import { SystemStatusBar } from "./SystemStatusBar";
 
 const ALL_GROUPS = "Все";
 
@@ -11,6 +13,11 @@ export function Dashboard() {
   const [query, setQuery] = useState("");
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [searchResults, setSearchResults] = useState<SliceEntityRecord[]>([]);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const handleCaptured = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
 
   const groups = useMemo(() => {
     const unique = new Set<string>();
@@ -32,7 +39,7 @@ export function Dashboard() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshTick]);
 
   useEffect(() => {
     let active = true;
@@ -51,7 +58,7 @@ export function Dashboard() {
     return () => {
       active = false;
     };
-  }, [query]);
+  }, [query, refreshTick]);
 
   const visibleContours = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -66,6 +73,8 @@ export function Dashboard() {
 
   return (
     <div>
+      <SystemStatusBar refreshSignal={refreshTick} />
+      <QuickCaptureBar onCaptured={handleCaptured} />
       <div className="workspace-toolbar" aria-label="Поиск и фильтр контуров">
         <input
           className="input"
