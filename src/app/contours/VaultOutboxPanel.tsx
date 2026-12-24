@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ActionJournalEntry } from "../storage/dexie-bridge";
 import {
   buildEncryptedSnapshotBundle,
   restoreEncryptedSnapshotBundle,
@@ -9,6 +10,7 @@ import {
   retryFailedOutbox,
   type OutboxSummary,
 } from "../storage/outbox-manager";
+import { listRecentJournalEntries, restoreFromJournalEntry } from "../storage/journal-manager";
 import {
   classifyDriveError,
   getDriveGateStatus,
@@ -18,14 +20,18 @@ import {
 const EMPTY_SUMMARY: OutboxSummary = { pending: 0, failed: 0, synced: 0, dedupedEntities: 0 };
 
 export function VaultOutboxPanel({
+  contourSlug,
   onRestored,
   refreshSignal,
 }: {
+  contourSlug?: string;
   onRestored?: () => void;
   refreshSignal?: number;
 }) {
   const [passphrase, setPassphrase] = useState("");
   const [summary, setSummary] = useState<OutboxSummary>(EMPTY_SUMMARY);
+  const [journal, setJournal] = useState<ActionJournalEntry[]>([]);
+  const [showJournal, setShowJournal] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [gate, setGate] = useState<DriveGateDiagnostics>(() =>
@@ -36,12 +42,17 @@ export function VaultOutboxPanel({
   );
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const refreshOutbox = async () => {
+  const refreshOutbox = useCallback(async () => {
     try {
-      const next = await getOutboxSummary();
+      const [next, recentJournal] = await Promise.all([
+        getOutboxSummary(),
+        listRecentJournalEntries(contourSlug, 8),
+      ]);
       setSummary(next);
+      setJournal(recentJournal);
     } catch {
       setSummary(EMPTY_SUMMARY);
+      setJournal([]);
     }
     setGate(
       getDriveGateStatus(
@@ -49,11 +60,11 @@ export function VaultOutboxPanel({
         typeof navigator === "undefined" ? true : navigator.onLine,
       ),
     );
-  };
+  }, [contourSlug]);
 
   useEffect(() => {
     void refreshOutbox();
-  }, [refreshSignal]);
+  }, [refreshOutbox, refreshSignal]);
 
   const handleExportEncrypted = async () => {
     if (!passphrase.trim()) {
@@ -121,6 +132,20 @@ export function VaultOutboxPanel({
     }
   };
 
+  const handleRestoreJournal = async (entry: ActionJournalEntry) => {
+    setBusy(true);
+    try {
+      const count = await restoreFromJournalEntry(entry);
+      await refreshOutbox();
+      onRestored?.();
+      setStatusMsg(`Откат по журналу #${entry.id ?? "?"}: записей ${count}`);
+    } catch {
+      setStatusMsg("Ошибка отката по журналу");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleProbeGate = (code: 403 | 429 | "timeout") => {
     const diag = classifyDriveError(code);
     setGate(diag);
@@ -149,7 +174,12 @@ export function VaultOutboxPanel({
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button className="button" type="button" onClick={refreshOutbox} disabled={busy}>
+          <button
+            className="button"
+            type="button"
+            onClick={() => void refreshOutbox()}
+            disabled={busy}
+          >
             Обновить
           </button>
           <button
@@ -167,6 +197,14 @@ export function VaultOutboxPanel({
             disabled={busy || (summary.pending === 0 && summary.failed === 0)}
           >
             Сжать и synced
+          </button>
+          <button
+            className="button"
+            type="button"
+            onClick={() => setShowJournal((v) => !v)}
+            disabled={busy}
+          >
+            Журнал ({journal.length})
           </button>
           <button
             className="button"
@@ -226,6 +264,40 @@ export function VaultOutboxPanel({
           onChange={handleRestoreFile}
         />
       </div>
+      {showJournal && (
+        <div
+          className="domain-panel"
+          style={{ marginTop: 12, marginBottom: 0 }}
+          aria-label="Журнал действий"
+        >
+          <strong>Последние действия ({journal.length})</strong>
+          {journal.length === 0 ? (
+            <div className="muted" style={{ marginTop: 6 }}>
+              Журнал пока пуст.
+            </div>
+          ) : (
+            <div className="entry-list" style={{ marginTop: 8 }}>
+              {journal.map((item) => (
+                <div className="entry-row" key={item.id ?? `${item.entity_id}-${item.created_at}`}>
+                  <div>
+                    <strong>{item.action}</strong> ·{" "}
+                    <span className="muted">{item.contour_slug}</span>
+                    <div className="muted">{item.created_at.slice(0, 19).replace("T", " ")}</div>
+                  </div>
+                  <button
+                    className="button"
+                    type="button"
+                    onClick={() => void handleRestoreJournal(item)}
+                    disabled={busy}
+                  >
+                    Откатить до
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {statusMsg && (
         <div className="muted" style={{ marginTop: 8 }}>
           {statusMsg}

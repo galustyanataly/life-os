@@ -8,6 +8,7 @@ import {
   type SliceEntityRecord,
 } from "../storage/dexie-bridge";
 import { getContourPreset } from "./contour-presets";
+import { ContourSummaries } from "./ContourSummaries";
 import { DomainForms, type DomainDraft } from "./DomainForms";
 import { NutritionSummary } from "./NutritionSummary";
 import { VaultOutboxPanel } from "./VaultOutboxPanel";
@@ -232,7 +233,7 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
 
   return (
     <div>
-      <VaultOutboxPanel onRestored={reload} refreshSignal={outboxTick} />
+      <VaultOutboxPanel contourSlug={contour.slug} onRestored={reload} refreshSignal={outboxTick} />
       <section className="surface-card" aria-label={contour.name}>
         <div className="workspace-header">
           <div>
@@ -293,6 +294,7 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
         </div>
 
         {contour.slug === "nutrition" && <NutritionSummary entries={history.present} />}
+        <ContourSummaries slug={contour.slug} entries={history.present} />
         <DomainForms slug={contour.slug} onCreateDraft={handleDomainDraft} />
 
         <div className="workspace-toolbar" aria-label="Быстрые шаблоны">
