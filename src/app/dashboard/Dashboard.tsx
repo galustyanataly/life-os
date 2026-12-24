@@ -15,7 +15,7 @@ export function Dashboard() {
   const [searchResults, setSearchResults] = useState<SliceEntityRecord[]>([]);
   const [refreshTick, setRefreshTick] = useState(0);
 
-  const handleCaptured = useCallback(() => {
+  const handleDataChanged = useCallback(() => {
     setRefreshTick((t) => t + 1);
   }, []);
 
@@ -73,8 +73,8 @@ export function Dashboard() {
 
   return (
     <div>
-      <SystemStatusBar refreshSignal={refreshTick} />
-      <QuickCaptureBar onCaptured={handleCaptured} />
+      <SystemStatusBar refreshSignal={refreshTick} onChanged={handleDataChanged} />
+      <QuickCaptureBar onCaptured={handleDataChanged} />
       <div className="workspace-toolbar" aria-label="Поиск и фильтр контуров">
         <input
           className="input"

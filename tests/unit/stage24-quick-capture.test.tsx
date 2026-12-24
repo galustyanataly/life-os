@@ -14,6 +14,9 @@ describe("Stage 24 QuickCaptureBar on Dashboard", () => {
         <Dashboard />
       </MemoryRouter>,
     );
+    await waitFor(() => {
+      expect(screen.getByText(/Записей: 0/)).toBeInTheDocument();
+    });
     const contourSelect = screen.getByLabelText("Контур для быстрого ввода");
     fireEvent.change(contourSelect, { target: { value: "renovation" } });
     const input = screen.getByPlaceholderText("Быстрая запись в любой контур…");
@@ -21,6 +24,7 @@ describe("Stage 24 QuickCaptureBar on Dashboard", () => {
     fireEvent.click(screen.getByText("Записать"));
     await waitFor(() => {
       expect(screen.getByText("Сохранено в renovation")).toBeInTheDocument();
+      expect(screen.getByText(/Записей: 1/)).toBeInTheDocument();
     });
     const rows = await listContourEntities("renovation");
     expect(rows).toHaveLength(1);
