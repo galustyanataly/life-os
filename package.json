@@ -1,9 +1,9 @@
 {
   "name": "life-os",
   "private": true,
-  "version": "1.0.0-stage21",
+  "version": "1.0.0-stage22",
   "type": "module",
-  "description": "Local-first personal Life OS PWA (Zero-Cost, v1.1.4 Stage 21 Domain Summaries & Action Journal Restore)",
+  "description": "Local-first personal Life OS PWA (Zero-Cost, v1.1.4 Stage 22 Dashboard Counters & Global Search)",
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24.0.0",
     "npm": ">=10.8.0"
