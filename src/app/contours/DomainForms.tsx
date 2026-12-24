@@ -27,6 +27,16 @@ export function DomainForms({
 
   const [petNote, setPetNote] = useState("Корм + наполнитель");
 
+  const [account, setAccount] = useState("Основной");
+  const [amountRub, setAmountRub] = useState("");
+  const [txType, setTxType] = useState<"expense" | "income">("expense");
+
+  const [shopTitle, setShopTitle] = useState("");
+  const [shopChannel, setShopChannel] = useState("Офлайн");
+
+  const [sourceText, setSourceText] = useState("");
+  const [targetLang, setTargetLang] = useState<"EN" | "AR" | "RU">("EN");
+
   if (slug === "nutrition") {
     return (
       <div className="domain-panel">
@@ -193,6 +203,129 @@ export function DomainForms({
             }
           >
             Записать уход
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (slug === "finances") {
+    return (
+      <div className="domain-panel">
+        <strong>Финансы: быстрая операция</strong>
+        <div className="domain-grid">
+          <select
+            className="select"
+            value={txType}
+            onChange={(e) => setTxType(e.target.value as "expense" | "income")}
+            aria-label="Тип операции"
+          >
+            <option value="expense">Расход</option>
+            <option value="income">Доход</option>
+          </select>
+          <input
+            className="input"
+            value={account}
+            onChange={(e) => setAccount(e.target.value)}
+            placeholder="Счёт"
+          />
+          <input
+            className="input"
+            type="number"
+            value={amountRub}
+            onChange={(e) => setAmountRub(e.target.value)}
+            placeholder="Сумма, ₽"
+          />
+          <button
+            className="button button-primary"
+            type="button"
+            onClick={() =>
+              onCreateDraft({
+                title: `${txType === "income" ? "+" : "-"}${Number(amountRub) || 0} ₽ · ${account}`,
+                notes: `Тип: ${txType}`,
+                meta: { amountRub: Number(amountRub) || 0, txType, account },
+              })
+            }
+          >
+            Записать операцию
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (slug === "shopping") {
+    return (
+      <div className="domain-panel">
+        <strong>Покупки и снабжение</strong>
+        <div className="domain-grid">
+          <input
+            className="input"
+            value={shopTitle}
+            onChange={(e) => setShopTitle(e.target.value)}
+            placeholder="Позиция"
+          />
+          <select
+            className="select"
+            value={shopChannel}
+            onChange={(e) => setShopChannel(e.target.value)}
+            aria-label="Канал покупки"
+          >
+            <option value="Офлайн">Офлайн</option>
+            <option value="Маркетплейс">Маркетплейс</option>
+            <option value="ПВЗ">ПВЗ</option>
+          </select>
+          <button
+            className="button button-primary"
+            type="button"
+            onClick={() =>
+              onCreateDraft({
+                title: shopTitle.trim() || "Позиция закупки",
+                notes: `Канал: ${shopChannel}`,
+                meta: { channel: shopChannel },
+              })
+            }
+          >
+            В список покупок
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (slug === "languages") {
+    return (
+      <div className="domain-panel">
+        <strong>Языки и переводчик (RU / EN / AR)</strong>
+        <div className="domain-grid">
+          <input
+            className="input"
+            value={sourceText}
+            onChange={(e) => setSourceText(e.target.value)}
+            placeholder="Фраза или слово"
+          />
+          <select
+            className="select"
+            value={targetLang}
+            onChange={(e) => setTargetLang(e.target.value as "EN" | "AR" | "RU")}
+            aria-label="Целевой язык"
+          >
+            <option value="EN">→ EN</option>
+            <option value="AR">→ AR</option>
+            <option value="RU">→ RU</option>
+          </select>
+          <button
+            className="button button-primary"
+            type="button"
+            onClick={() =>
+              onCreateDraft({
+                title: `[${targetLang}] ${sourceText.trim() || "Карточка SRS"}`,
+                notes: "Словарь и интервальное повторение",
+                meta: { targetLang },
+              })
+            }
+          >
+            Добавить в словарь
           </button>
         </div>
       </div>

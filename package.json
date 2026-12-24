@@ -1,9 +1,9 @@
 {
   "name": "life-os",
   "private": true,
-  "version": "1.0.0-stage18",
+  "version": "1.0.0-stage19",
   "type": "module",
-  "description": "Local-first personal Life OS PWA (Zero-Cost, v1.1.4 Stage 18 Vault UI + Outbox + Domain Forms)",
+  "description": "Local-first personal Life OS PWA (Zero-Cost, v1.1.4 Stage 19 Outbox Dedup & Extended Domain Forms)",
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24.0.0",
     "npm": ">=10.8.0"

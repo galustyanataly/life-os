@@ -1,24 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import {
   buildEncryptedSnapshotBundle,
-  listPendingOutbox,
   restoreEncryptedSnapshotBundle,
 } from "../storage/drive-snapshot";
-import { lifeOsDb } from "../storage/dexie-bridge";
+import {
+  compactAndMarkSynced,
+  getOutboxSummary,
+  retryFailedOutbox,
+  type OutboxSummary,
+} from "../storage/outbox-manager";
+
+const EMPTY_SUMMARY: OutboxSummary = { pending: 0, failed: 0, synced: 0, dedupedEntities: 0 };
 
 export function VaultOutboxPanel({ onRestored }: { onRestored?: () => void }) {
   const [passphrase, setPassphrase] = useState("");
-  const [pendingCount, setPendingCount] = useState(0);
+  const [summary, setSummary] = useState<OutboxSummary>(EMPTY_SUMMARY);
   const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const refreshOutbox = async () => {
     try {
-      const pending = await listPendingOutbox();
-      setPendingCount(pending.length);
+      const next = await getOutboxSummary();
+      setSummary(next);
     } catch {
-      setPendingCount(0);
+      setSummary(EMPTY_SUMMARY);
     }
   };
 
@@ -70,19 +76,23 @@ export function VaultOutboxPanel({ onRestored }: { onRestored?: () => void }) {
     }
   };
 
-  const handleMarkSynced = async () => {
+  const handleCompactAndSync = async () => {
     setBusy(true);
     try {
-      const pending = await listPendingOutbox();
-      await lifeOsDb.transaction("rw", lifeOsDb.system_outbox_queue, async () => {
-        for (const item of pending) {
-          if (typeof item.id === "number") {
-            await lifeOsDb.system_outbox_queue.update(item.id, { status: "synced" });
-          }
-        }
-      });
+      const count = await compactAndMarkSynced();
       await refreshOutbox();
-      setStatusMsg(`Отмечено синхронизированными: ${pending.length}`);
+      setStatusMsg(`Дедуплицировано и отмечено synced: ${count}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRetryFailed = async () => {
+    setBusy(true);
+    try {
+      const count = await retryFailedOutbox();
+      await refreshOutbox();
+      setStatusMsg(`Возвращено в очередь: ${count}`);
     } finally {
       setBusy(false);
     }
@@ -101,19 +111,30 @@ export function VaultOutboxPanel({ onRestored }: { onRestored?: () => void }) {
       >
         <div>
           <strong>Хранилище и Outbox</strong>
-          <div className="muted">Очередь ожидания: {pendingCount} · AES-256-GCM + SHA-256</div>
+          <div className="muted">
+            Очередь: {summary.pending} pending · {summary.failed} failed · {summary.synced} synced ·
+            сущностей: {summary.dedupedEntities}
+          </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="button" type="button" onClick={refreshOutbox} disabled={busy}>
-            Обновить очередь
+            Обновить
           </button>
           <button
             className="button"
             type="button"
-            onClick={handleMarkSynced}
-            disabled={busy || pendingCount === 0}
+            onClick={handleRetryFailed}
+            disabled={busy || summary.failed === 0}
           >
-            Отметить synced
+            Ретрай failed
+          </button>
+          <button
+            className="button"
+            type="button"
+            onClick={handleCompactAndSync}
+            disabled={busy || (summary.pending === 0 && summary.failed === 0)}
+          >
+            Сжать и synced
           </button>
         </div>
       </div>
