@@ -1,9 +1,9 @@
 {
   "name": "life-os",
   "private": true,
-  "version": "1.0.0-stage25",
+  "version": "1.0.0-stage26",
   "type": "module",
-  "description": "Local-first personal Life OS PWA (Zero-Cost, v1.1.4 Stage 25 Full DB Backup & Done Archiving)",
+  "description": "Local-first personal Life OS PWA (Zero-Cost, v1.1.4 Stage 26 Release Audit & Live Gate Checklist)",
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24.0.0",
     "npm": ">=10.8.0"

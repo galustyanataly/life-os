@@ -4,6 +4,7 @@ import { contourRegistry } from "../contour-registry";
 import type { SliceEntityRecord } from "../storage/dexie-bridge";
 import { getContourCounts, searchAllEntities } from "../storage/global-search";
 import { QuickCaptureBar } from "./QuickCaptureBar";
+import { ReleaseAuditPanel } from "./ReleaseAuditPanel";
 import { SystemStatusBar } from "./SystemStatusBar";
 
 const ALL_GROUPS = "Все";
@@ -75,6 +76,7 @@ export function Dashboard() {
     <div>
       <SystemStatusBar refreshSignal={refreshTick} onChanged={handleDataChanged} />
       <QuickCaptureBar onCaptured={handleDataChanged} />
+      <ReleaseAuditPanel />
       <div className="workspace-toolbar" aria-label="Поиск и фильтр контуров">
         <input
           className="input"
