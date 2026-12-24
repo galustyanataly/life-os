@@ -17,7 +17,13 @@ import {
 
 const EMPTY_SUMMARY: OutboxSummary = { pending: 0, failed: 0, synced: 0, dedupedEntities: 0 };
 
-export function VaultOutboxPanel({ onRestored }: { onRestored?: () => void }) {
+export function VaultOutboxPanel({
+  onRestored,
+  refreshSignal,
+}: {
+  onRestored?: () => void;
+  refreshSignal?: number;
+}) {
   const [passphrase, setPassphrase] = useState("");
   const [summary, setSummary] = useState<OutboxSummary>(EMPTY_SUMMARY);
   const [statusMsg, setStatusMsg] = useState("");
@@ -47,7 +53,7 @@ export function VaultOutboxPanel({ onRestored }: { onRestored?: () => void }) {
 
   useEffect(() => {
     void refreshOutbox();
-  }, []);
+  }, [refreshSignal]);
 
   const handleExportEncrypted = async () => {
     if (!passphrase.trim()) {

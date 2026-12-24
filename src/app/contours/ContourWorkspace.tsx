@@ -30,6 +30,7 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>("");
   const [reloadTick, setReloadTick] = useState(0);
+  const [outboxTick, setOutboxTick] = useState(0);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const reload = useCallback(() => {
@@ -64,6 +65,7 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
       present: nextRows,
       future: [],
     }));
+    setOutboxTick((t) => t + 1);
     setNotice("Сохранено в Dexie v4 + Outbox");
   };
 
@@ -150,6 +152,7 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
       present: previous,
       future: [prev.present, ...prev.future],
     }));
+    setOutboxTick((t) => t + 1);
     setNotice("Откат выполнен (Undo)");
   };
 
@@ -168,6 +171,7 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
       present: next,
       future: prev.future.slice(1),
     }));
+    setOutboxTick((t) => t + 1);
     setNotice("Повтор выполнен (Redo)");
   };
 
@@ -228,7 +232,7 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
 
   return (
     <div>
-      <VaultOutboxPanel onRestored={reload} />
+      <VaultOutboxPanel onRestored={reload} refreshSignal={outboxTick} />
       <section className="surface-card" aria-label={contour.name}>
         <div className="workspace-header">
           <div>
