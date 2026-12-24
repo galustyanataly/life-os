@@ -81,7 +81,9 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
     const now = new Date().toISOString();
     if (editingId) {
       const next = history.present.map((item) =>
-        item.id === editingId ? { ...item, title: cleanTitle, notes: notes.trim(), status, updatedAt: now } : item,
+        item.id === editingId
+          ? { ...item, title: cleanTitle, notes: notes.trim(), status, updatedAt: now }
+          : item,
       );
       commit(next);
       setEditingId(null);
@@ -112,7 +114,9 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
     const nextStatus: EntryStatus = entry.status === "done" ? "active" : "done";
     commit(
       history.present.map((item) =>
-        item.id === entry.id ? { ...item, status: nextStatus, updatedAt: new Date().toISOString() } : item,
+        item.id === entry.id
+          ? { ...item, status: nextStatus, updatedAt: new Date().toISOString() }
+          : item,
       ),
     );
   };
@@ -127,7 +131,11 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
       if (prev.past.length === 0) return prev;
       const previous = prev.past[prev.past.length - 1];
       saveEntries(contour.slug, previous);
-      return { past: prev.past.slice(0, -1), present: previous, future: [prev.present, ...prev.future] };
+      return {
+        past: prev.past.slice(0, -1),
+        present: previous,
+        future: [prev.present, ...prev.future],
+      };
     });
   };
 
@@ -163,34 +171,102 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
     <section className="surface-card" aria-label={contour.name}>
       <div className="workspace-header">
         <div>
-          <div className="muted">Контур {contour.id} · {contour.group}</div>
-          <h2 style={{ margin: "2px 0 0" }}>{contour.icon} {contour.name}</h2>
+          <div className="muted">
+            Контур {contour.id} · {contour.group}
+          </div>
+          <h2 style={{ margin: "2px 0 0" }}>
+            {contour.icon} {contour.name}
+          </h2>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button className="button" type="button" onClick={handleUndo} disabled={history.past.length === 0}>Undo</button>
-          <button className="button" type="button" onClick={handleRedo} disabled={history.future.length === 0}>Redo</button>
-          <button className="button" type="button" onClick={handleExportJson}>Экспорт JSON</button>
-          <Link className="button" to="/" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>На главную</Link>
+          <button
+            className="button"
+            type="button"
+            onClick={handleUndo}
+            disabled={history.past.length === 0}
+          >
+            Undo
+          </button>
+          <button
+            className="button"
+            type="button"
+            onClick={handleRedo}
+            disabled={history.future.length === 0}
+          >
+            Redo
+          </button>
+          <button className="button" type="button" onClick={handleExportJson}>
+            Экспорт JSON
+          </button>
+          <Link
+            className="button"
+            to="/"
+            style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}
+          >
+            На главную
+          </Link>
         </div>
       </div>
 
       <form onSubmit={handleSubmit} style={{ display: "grid", gap: 10, marginBottom: 16 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input className="input" style={{ flex: "1 1 260px" }} placeholder="Название записи" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <select className="select" value={status} onChange={(e) => setStatus(e.target.value as EntryStatus)} aria-label="Статус">
+          <input
+            className="input"
+            style={{ flex: "1 1 260px" }}
+            placeholder="Название записи"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <select
+            className="select"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as EntryStatus)}
+            aria-label="Статус"
+          >
             <option value="active">В работе</option>
             <option value="paused">Пауза</option>
             <option value="done">Готово</option>
           </select>
-          <button className="button button-primary" type="submit">{editingId ? "Сохранить" : "Добавить"}</button>
-          {editingId && (<button className="button" type="button" onClick={() => { setEditingId(null); setTitle(""); setNotes(""); setStatus("active"); }}>Отмена</button>)}
+          <button className="button button-primary" type="submit">
+            {editingId ? "Сохранить" : "Добавить"}
+          </button>
+          {editingId && (
+            <button
+              className="button"
+              type="button"
+              onClick={() => {
+                setEditingId(null);
+                setTitle("");
+                setNotes("");
+                setStatus("active");
+              }}
+            >
+              Отмена
+            </button>
+          )}
         </div>
-        <textarea className="textarea" placeholder="Заметки, параметры, ссылки" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <textarea
+          className="textarea"
+          placeholder="Заметки, параметры, ссылки"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
       </form>
 
       <div className="workspace-toolbar">
-        <input className="input" style={{ flex: "1 1 220px" }} placeholder="Поиск по записям" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select className="select" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value as "all" | EntryStatus)} aria-label="Фильтр статуса">
+        <input
+          className="input"
+          style={{ flex: "1 1 220px" }}
+          placeholder="Поиск по записям"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <select
+          className="select"
+          value={filterStatus}
+          onChange={(e) => setFilterStatus(e.target.value as "all" | EntryStatus)}
+          aria-label="Фильтр статуса"
+        >
           <option value="all">Все ({history.present.length})</option>
           <option value="active">В работе</option>
           <option value="paused">Пауза</option>
@@ -207,14 +283,30 @@ export function ContourWorkspace({ contour }: { contour: ContourDefinition }) {
               <div style={{ flex: "1 1 260px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <strong>{entry.title}</strong>
-                  <span className={`badge ${entry.status === "done" ? "badge-done" : ""}`}>{entry.status === "done" ? "Готово" : entry.status === "paused" ? "Пауза" : "В работе"}</span>
+                  <span className={`badge ${entry.status === "done" ? "badge-done" : ""}`}>
+                    {entry.status === "done"
+                      ? "Готово"
+                      : entry.status === "paused"
+                        ? "Пауза"
+                        : "В работе"}
+                  </span>
                 </div>
-                {entry.notes && <div className="muted" style={{ marginTop: 4 }}>{entry.notes}</div>}
+                {entry.notes && (
+                  <div className="muted" style={{ marginTop: 4 }}>
+                    {entry.notes}
+                  </div>
+                )}
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <button className="button" type="button" onClick={() => handleToggleDone(entry)}>{entry.status === "done" ? "Вернуть" : "Готово"}</button>
-                <button className="button" type="button" onClick={() => handleEdit(entry)}>Изменить</button>
-                <button className="button" type="button" onClick={() => handleDelete(entry.id)}>Удалить</button>
+                <button className="button" type="button" onClick={() => handleToggleDone(entry)}>
+                  {entry.status === "done" ? "Вернуть" : "Готово"}
+                </button>
+                <button className="button" type="button" onClick={() => handleEdit(entry)}>
+                  Изменить
+                </button>
+                <button className="button" type="button" onClick={() => handleDelete(entry.id)}>
+                  Удалить
+                </button>
               </div>
             </div>
           ))

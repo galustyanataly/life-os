@@ -7,7 +7,11 @@ import { contourRegistry } from "../../src/app/contour-registry";
 describe("Stage 16 ContourWorkspace", () => {
   it("supports CRUD and Undo/Redo on any contour", () => {
     const nutrition = contourRegistry.find((c) => c.slug === "nutrition")!;
-    render(<MemoryRouter><ContourWorkspace contour={nutrition} /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <ContourWorkspace contour={nutrition} />
+      </MemoryRouter>,
+    );
     const input = screen.getByPlaceholderText("Название записи");
     fireEvent.change(input, { target: { value: "Завтрак 350 ккал" } });
     fireEvent.click(screen.getByText("Добавить"));
